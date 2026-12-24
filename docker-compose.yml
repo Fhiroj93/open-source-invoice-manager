@@ -1,0 +1,10 @@
+services:
+  invoices:
+    build: .
+    ports: ["127.0.0.1:4000:4000"]
+    env_file: [{ path: .env, required: false }]
+    environment: { HOST: 0.0.0.0, DATABASE_PATH: /data/invoices.db }
+    volumes: ["invoice-data:/data"]
+    restart: unless-stopped
+volumes:
+  invoice-data:
