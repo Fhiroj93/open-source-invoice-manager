@@ -11,6 +11,10 @@ import type { Doc, Party } from "./documents.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const assets = [join(here, "assets"), join(here, "../server/assets"), join(here, "../../server/assets")].find((p) => existsSync(join(p, "NotoSans-Regular.ttf"))) ?? "";
 
+let regular: string | Uint8Array = join(assets, "NotoSans-Regular.ttf"), bold: string | Uint8Array = join(assets, "NotoSans-Bold.ttf");
+/** For places without files, such as the browser. */
+export const useFonts = (r: Uint8Array, b: Uint8Array) => { regular = r; bold = b; };
+
 /** A standard UPI payment link. Any UPI app can read it. */
 export function upiLink(d: Doc): string | null {
   if (d.status === "draft" || !d.seller.upiId || d.currency !== "INR" || d.balance <= 0 || d.kind !== "invoice") return null;
@@ -26,7 +30,7 @@ export async function renderPdf(d: Doc): Promise<Buffer> {
   const pdf = new PDFDocument({ size: "A4", margin: 44, bufferPages: true, info: { Title: `${title(d)} ${d.number ?? "draft"}`, Author: d.seller.name } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((ok, no) => { pdf.on("data", (c: Buffer) => chunks.push(c)); pdf.on("end", () => ok(Buffer.concat(chunks))); pdf.on("error", no); });
-  pdf.registerFont("r", join(assets, "NotoSans-Regular.ttf")).registerFont("b", join(assets, "NotoSans-Bold.ttf"));
+  pdf.registerFont("r", regular as string).registerFont("b", bold as string);
   const L = 44, R = pdf.page.width - 44, W = R - L, bottom = pdf.page.height - 70;
   const ink = "#17211d", soft = "#5b6761", line = "#cfd8d3", accent = d.seller.accent;
   const m = (n: number) => format(n, d.currency);
@@ -102,7 +106,10 @@ export async function renderPdf(d: Doc): Promise<Buffer> {
   const leftW = W - 260;
   if (d.kind === "invoice" && d.currency === "INR") ly = text(rupeesInWords(t.total), L, ly, leftW, { color: soft }) + 10;
   if (link) {
-    pdf.image(await QRCode.toBuffer(link, { margin: 1, width: 260, errorCorrectionLevel: "M" }), L, ly, { width: 92 });
+    const { size, data } = QRCode.create(link, { errorCorrectionLevel: "M" }).modules, dot = 88 / size;
+    // Neighbours are drawn as one bar, so no thin white lines appear between them.
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (data[r * size + c]) { const from = c; while (c + 1 < size && data[r * size + c + 1]) c++; pdf.rect(L + 2 + from * dot, ly + 2 + r * dot, (c - from + 1) * dot, dot + 0.05); }
+    pdf.fill("#000");
     text("Scan to pay with any UPI app", L + 102, ly + 6, leftW - 102, { bold: true });
     text(`${d.seller.upiId}\n${m(d.balance)}`, L + 102, ly + 34, leftW - 102, { color: soft });
     ly += 102;

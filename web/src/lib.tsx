@@ -4,7 +4,7 @@ import { digits, format, parse, toInput } from "../../shared/money";
 
 export type { Business, Client, Doc };
 export interface User { id: number; name: string; email: string }
-export interface Session { user: User | null; canSignup: boolean; mail: boolean; businesses: Business[] }
+export interface Session { /** Runs inside the browser, without a server. */ online: boolean; user: User | null; canSignup: boolean; mail: boolean; businesses: Business[] }
 export interface Item { id: number; name: string; details: string; code: string; unit: string; rate: number; currency: string; taxRate: number }
 export interface Listed { id: number; kind: string; number: string | null; clientId: number; clientName: string; status: string; state: string; issueDate: string; dueDate: string; currency: string; total: number; paid: number; balance: number; reference: string }
 export type FullDoc = Doc & { payments: { id: number; amount: number; date: string; method: string; reference: string }[]; activity: { at: string; text: string }[]; upi: string | null; convertedNumber: string | null };

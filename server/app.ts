@@ -17,11 +17,12 @@ import * as S from "./schemas.js";
 type Env = { Variables: { user: User; business: Business } };
 type Row = Record<string, unknown> & { id: number };
 
-export interface Options { allowSignup?: boolean; trustProxy?: boolean; publicUrl?: string; clientIp?: (c: Context) => string | undefined }
+export interface Options { allowSignup?: boolean; trustProxy?: boolean; publicUrl?: string; /** Everything belongs to this user, without signing in. For the version that runs inside one browser. */ localUser?: number; clientIp?: (c: Context) => string | undefined }
 
 export function createApp(db: Db, opts: Options = {}) {
   const app = new Hono<Env>();
   const docs = new Documents(db), sessions = new Sessions(db), throttle = new Throttle();
+  const who = (c: Context) => (opts.localUser ? db.get<User>("select id, email, name from users where id=?", opts.localUser) : sessions.user(getCookie(c, "session")));
   const ip = (c: Context) => (opts.trustProxy ? c.req.header("x-forwarded-for")?.split(",").pop()?.trim() : opts.clientIp?.(c)) ?? "unknown";
   const id = (c: Context, k = "id") => { const n = Number(c.req.param(k)); if (!Number.isSafeInteger(n) || n < 1) throw new UserError("Not found", 404); return n; };
   const body = async <T,>(c: Context, schema: ZodType<T>): Promise<T> => {
@@ -54,8 +55,8 @@ export function createApp(db: Db, opts: Options = {}) {
   // Accounts
   const canSignup = () => opts.allowSignup || !db.get("select 1 from users limit 1");
   const signIn = (c: Context, userId: number) => setCookie(c, "session", sessions.create(userId), { httpOnly: true, sameSite: "Lax", path: "/", maxAge: sessions.maxAge, secure: opts.publicUrl?.startsWith("https:") || (opts.trustProxy && c.req.header("x-forwarded-proto") === "https") || false });
-  const setup = (c: Context, user?: User) => c.json({ user: user ?? null, canSignup: canSignup(), mail: mailReady(), businesses: user ? db.all("select * from businesses where userId=? order by name", user.id) : [] });
-  app.get("/api/session", (c) => setup(c, sessions.user(getCookie(c, "session"))));
+  const setup = (c: Context, user?: User) => c.json({ user: user ?? null, online: !!opts.localUser, canSignup: canSignup(), mail: mailReady(), businesses: user ? db.all("select * from businesses where userId=? order by name", user.id) : [] });
+  app.get("/api/session", (c) => setup(c, who(c)));
   app.post("/api/signup", async (c) => {
     if (!canSignup()) throw new UserError("New accounts are switched off on this server");
     const d = await body(c, S.signup);
@@ -86,7 +87,7 @@ export function createApp(db: Db, opts: Options = {}) {
   app.get("/api/public/:token", (c) => {
     const d = shared(c);
     // The owner opening their own link doesn't count as the client seeing it.
-    const viewer = sessions.user(getCookie(c, "session"));
+    const viewer = who(c);
     if (!d.viewedAt && docs.business(d.businessId).userId !== viewer?.id) { db.run("update documents set viewedAt=current_timestamp where id=?", d.id); docs.log(d.id, "Opened by the client"); }
     return c.json(publicDoc(d));
   });
@@ -98,7 +99,7 @@ export function createApp(db: Db, opts: Options = {}) {
     return c.json(publicDoc(shared(c)));
   });
 
-  app.use("/api/*", async (c, next) => { const u = sessions.user(getCookie(c, "session")); if (!u) return c.json({ error: "Sign in to continue" }, 401); c.set("user", u); await next(); });
+  app.use("/api/*", async (c, next) => { const u = who(c); if (!u) return c.json({ error: "Sign in to continue" }, 401); c.set("user", u); await next(); });
   app.post("/api/password", async (c) => {
     const d = await body(c, S.signup.pick({ password: true }).extend({ current: S.credentials.shape.password }));
     const u = c.get("user");

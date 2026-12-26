@@ -37,10 +37,27 @@ function NextNumbers() {
   if (!data) return null;
   return <section><h2>Next numbers</h2><p>Moving from another tool? Continue where you left off.</p>{(["invoice", "quote"] as const).map((k) => <Form key={k} save="Set" submit={async () => { await api(`${base}/next-number`, "PUT", { kind: k, next: data[k] }); say("Next number set."); }}><Field label={k === "invoice" ? "Next invoice" : "Next quotation"}>{(id) => <input id={id} type="number" min={1} value={data[k]} onChange={(e) => setData({ ...data, [k]: Number(e.target.value) })} />}</Field></Form>)}</section>;
 }
+/** Only in the online version, where the browser is the only place that has the data. */
+function Online() {
+  const { say } = useApp(), [error, setError] = useState(""), [sure, setSure] = useState(false);
+  const act = async (path: string, body?: File) => {
+    try {
+      const r = await fetch(`/api/online/${path}`, { method: "POST", body });
+      if (!r.ok) throw new Error((await r.json()).error);
+      location.assign("/");
+    } catch (e) { setError((e as Error).message); }
+  };
+  return <section><h2>Your data</h2><p>Everything is saved in this browser only. If you clear its data or lose this device, it's gone, so save a backup regularly.</p>
+    <div className="acts"><a className="button primary" href="/api/online/backup" onClick={() => say("Backup saved to your downloads.")}>Save a backup</a>
+      <label className="button">Open a backup<input type="file" accept=".db" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) act("restore", x); }} /></label></div>
+    <p className="hint">Opening a backup replaces what is here now.</p>{error && <p className="error" role="alert">{error}</p>}
+    {sure ? <div className="acts"><button className="danger" onClick={() => act("erase")}>Erase everything</button><button onClick={() => setSure(false)}>Keep it</button></div> : <button className="text" onClick={() => setSure(true)}>Erase everything and start again</button>}
+    <h3>Use it with a team or send links to clients</h3><p>Shared links, quotations accepted online, and automatic emails need your own copy on a server. It's free: <a href="https://github.com/Fhiroj93/open-source-invoice-manager">see how to set it up</a>.</p></section>;
+}
 export default function Settings() {
-  const { business, base, refresh, say } = useApp();
+  const { business, base, refresh, say, session } = useApp();
   const [p, setP] = useState({ current: "", password: "" });
   return <><h1>Settings</h1><div className="split"><BusinessForm key={business.id} business={business} done={async () => { await refresh(); say("Settings saved. Issued invoices keep their old details."); }} />
-    <aside><NextNumbers /><section><h2>Password</h2><Form save="Change password" submit={async () => { await api("/password", "POST", p); setP({ current: "", password: "" }); say("Password changed. Other devices are signed out."); }}><Text label="Current password" type="password" auto="current-password" value={p.current} set={(current) => setP({ ...p, current })} required /><Text label="New password" type="password" auto="new-password" value={p.password} set={(password) => setP({ ...p, password })} required hint="At least 10 characters" /></Form></section>
-      <section><h2>Your data</h2><p>Download everything for this business as a JSON file.</p><a className="button" href={`/api${base}/backup`}>Download data</a></section></aside></div></>;
+    <aside><NextNumbers />{session.online ? <Online /> : <><section><h2>Password</h2><Form save="Change password" submit={async () => { await api("/password", "POST", p); setP({ current: "", password: "" }); say("Password changed. Other devices are signed out."); }}><Text label="Current password" type="password" auto="current-password" value={p.current} set={(current) => setP({ ...p, current })} required /><Text label="New password" type="password" auto="new-password" value={p.password} set={(password) => setP({ ...p, password })} required hint="At least 10 characters" /></Form></section>
+      <section><h2>Your data</h2><p>Download everything for this business as a JSON file.</p><a className="button" href={`/api${base}/backup`}>Download data</a></section></>}</aside></div></>;
 }

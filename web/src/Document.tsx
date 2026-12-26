@@ -4,11 +4,13 @@ import { format } from "../../shared/money";
 import { api, Form, go, Link, Modal, Money, Problem, Select, State, Text, useAction, useApp, useData, type FullDoc } from "./lib";
 import Sheet from "./Sheet";
 
-export function messageFor(d: Pick<FullDoc, "number" | "kind" | "dueDate" | "state" | "currency" | "balance" | "total" | "shareToken"> & { client: { name: string }; seller: { name: string } }, remind: boolean) {
+export function messageFor(online: boolean, d: Pick<FullDoc, "number" | "kind" | "dueDate" | "state" | "currency" | "balance" | "total" | "shareToken"> & { client: { name: string }; seller: { name: string } }, remind: boolean) {
   const link = `${location.origin}/i/${d.shareToken}`, amount = format(d.kind === "quote" ? d.total : d.balance, d.currency), late = daysBetween(d.dueDate, today());
-  const body = d.kind === "quote" ? `Here is quotation ${d.number} for ${amount}. It is valid until ${show(d.dueDate)}. You can read and accept it here:\n${link}`
+  let body = d.kind === "quote" ? `Here is quotation ${d.number} for ${amount}. It is valid until ${show(d.dueDate)}. You can read and accept it here:\n${link}`
     : remind ? `${late > 0 ? `Invoice ${d.number} for ${amount} was due on ${show(d.dueDate)} and is still open on our side.` : `This is a reminder that invoice ${d.number} for ${amount} is due on ${show(d.dueDate)}.`} You can view and pay it here:\n${link}\n\nIf you have already paid, please ignore this message.`
       : `Here is invoice ${d.number} for ${amount}, due on ${show(d.dueDate)}. You can view and download it here:\n${link}`;
+  // Without a server there is no link that a client could open, so the PDF goes along instead.
+  if (online) body = body.replace(/:\n\S+\/i\/\S+/, ".").replace(/ You can (?:read and accept it|view and pay it|view and download it) here\./, " The PDF is attached.");
   return { subject: remind ? `Reminder: invoice ${d.number} from ${d.seller.name}` : `${d.kind === "quote" ? "Quotation" : "Invoice"} ${d.number} from ${d.seller.name}`, message: `Hello ${d.client.name},\n\n${body}\n\nThank you,\n${d.seller.name}` };
 }
 
@@ -65,14 +67,14 @@ function Pay({ d, at, close, done }: { d: FullDoc; at: string; close(): void; do
 }
 function Send({ d, at, remind, close, done }: { d: FullDoc; at: string; remind: boolean; close(): void; done(d: FullDoc): void }) {
   const { session, say } = useApp();
-  const first = messageFor(d, remind);
+  const first = messageFor(session.online, d, remind);
   const [to, setTo] = useState(d.client.email), [subject, setSubject] = useState(first.subject), [message, setMessage] = useState(first.message);
   let phone = d.client.phone.replace(/[^\d+]/g, "").replace(/^00/, "+");
   if (/^0?\d{10}$/.test(phone) && d.client.country === "IN") phone = "91" + phone.slice(-10);
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); say(`${what} copied.`); } catch { say("Copying is blocked here. Select the text and copy it yourself."); } };
   const fields = <><Text label="Subject" value={subject} set={setSubject} /><Text label="Message" area={9} value={message} set={setMessage} /></>;
-  const links = <div className="acts"><a className="button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.replace("+", "")}?text=${encodeURIComponent(message)}`}>Open in WhatsApp</a><a className="button" href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}>Open in email app</a><button type="button" onClick={() => copy(`${location.origin}/i/${d.shareToken}`, "Link")}>Copy link</button><button type="button" onClick={() => copy(message, "Message")}>Copy message</button></div>;
+  const links = <div className="acts"><a className="button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.replace("+", "")}?text=${encodeURIComponent(message)}`}>Open in WhatsApp</a><a className="button" href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}>Open in email app</a>{session.online ? <a className="button" href={`/api${at}/pdf?download=1`}>Download PDF</a> : <button type="button" onClick={() => copy(`${location.origin}/i/${d.shareToken}`, "Link")}>Copy link</button>}<button type="button" onClick={() => copy(message, "Message")}>Copy message</button></div>;
   return <Modal title={remind ? "Send a reminder" : `Send ${d.number}`} close={close}>
-    {session.mail ? <><Form save="Send email with PDF" close={close} submit={async () => done(await api<FullDoc>(`${at}/email`, "POST", { to, subject, message }))}><Text label="To" type="email" value={to} set={setTo} />{fields}</Form><h3>Or share it another way</h3>{links}</> : <>{fields}{links}<p className="hint">To send email with the PDF attached from here, add SMTP settings on the server.</p><div className="acts"><button onClick={close}>Close</button></div></>}
+    {session.mail ? <><Form save="Send email with PDF" close={close} submit={async () => done(await api<FullDoc>(`${at}/email`, "POST", { to, subject, message }))}><Text label="To" type="email" value={to} set={setTo} />{fields}</Form><h3>Or share it another way</h3>{links}</> : <>{fields}{links}<p className="hint">{session.online ? "Download the PDF first, then attach it to your message." : "To send email with the PDF attached from here, add SMTP settings on the server."}</p><div className="acts"><button onClick={close}>Close</button></div></>}
   </Modal>;
 }

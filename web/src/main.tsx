@@ -9,6 +9,7 @@ import { Clients, Documents, Expenses, Items, Recurring } from "./Lists";
 import Public from "./Public";
 import { Home, Reports } from "./Reports";
 import Settings, { BusinessForm } from "./Settings";
+import { ready } from "./online";
 
 const NAV = [["/", "Home"], ["/invoices", "Invoices"], ["/quotes", "Quotations"], ["/recurring", "Repeating"], ["/clients", "Clients"], ["/items", "Items"], ["/expenses", "Expenses"], ["/reports", "Reports"], ["/settings", "Settings"]];
 
@@ -33,7 +34,7 @@ function App() {
   if (!session) return null;
   if (!session.user) return <Auth canSignup={session.canSignup} done={setSession} />;
   const business = session.businesses.find((b) => b.id === bid) ?? session.businesses[0];
-  if (!business || adding) return <main className="auth wide"><h1>{adding ? "Add a business" : "Tell us about your business"}</h1><p>This appears on your invoices. You can change it later.</p><BusinessForm close={adding ? () => setAdding(false) : undefined} done={async (b) => { await refresh(); setAdding(false); choose(b.id); }} /></main>;
+  if (!business || adding) return <main className="auth wide"><h1>{adding ? "Add a business" : "Tell us about your business"}</h1><p>This appears on your invoices. You can change it later.</p>{session.online && !adding && <p className="notice">This online version saves everything in this browser only. Nothing is uploaded. <button className="text" onClick={async () => { try { await api("/online/sample", "POST"); await refresh(); } catch (e) { setError((e as Error).message); } }}>Look around with sample data first</button></p>}<BusinessForm close={adding ? () => setAdding(false) : undefined} done={async (b) => { await refresh(); setAdding(false); choose(b.id); }} /></main>;
 
   const [, a = "", b = "", c = ""] = path.split("?")[0].split("/");
   const kind = a === "quotes" ? "quote" : "invoice";
@@ -44,11 +45,12 @@ function App() {
     <Ctx.Provider value={{ session, business, refresh, say: setNote }}>
       <header className="top"><select aria-label="Business" value={business.id} onChange={(e) => (e.target.value === "add" ? setAdding(true) : choose(Number(e.target.value)))}>{session.businesses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="add">Add a business…</option></select>
         <nav aria-label="Main">{NAV.map(([to, t]) => <a key={to} href={to} aria-current={(to === "/" ? a === "" : "/" + a === to) ? "page" : undefined} onClick={(e) => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); go(to); } }}>{t}</a>)}</nav>
-        <button className="text" onClick={async () => { await api("/logout", "POST").catch(() => {}); go("/"); refresh(); }}>Sign out</button></header>
+        {session.online ? <Link className="text" to="/settings">Saved in this browser</Link> : <button className="text" onClick={async () => { await api("/logout", "POST").catch(() => {}); go("/"); refresh(); }}>Sign out</button>}</header>
       <main className="page" key={`${business.id}${path}`}>{page}</main>
       <p className="toast" role="status">{note}</p>
     </Ctx.Provider>
   );
 }
 const token = /^\/i\/([\w-]+)$/.exec(location.pathname)?.[1];
-createRoot(document.getElementById("root")!).render(<StrictMode>{token ? <Public token={token} /> : <App />}</StrictMode>);
+const root = createRoot(document.getElementById("root")!);
+ready().then(() => root.render(<StrictMode>{token ? <Public token={token} /> : <App />}</StrictMode>), (e: Error) => root.render(<Problem text={e.message} retry={() => location.reload()} />));

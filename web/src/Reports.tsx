@@ -25,9 +25,9 @@ export function Home() {
   if (r.error) return <Problem text={r.error} retry={r.load} />;
   if (!r.data || !docs.data) return null;
   const d = r.data, m = (n: number) => format(n, b.currency), late = docs.data.filter((x) => x.state === "overdue").sort((x, y) => x.dueDate.localeCompare(y.dueDate)), soon = docs.data.filter((x) => ["awaiting", "part paid"].includes(x.state)).sort((x, y) => x.dueDate.localeCompare(y.dueDate)).slice(0, 5);
-  const copy = async (id: number) => { try { const x = await api<FullDoc>(`${base}/documents/${id}`), t = messageFor(x, true).message; try { await navigator.clipboard.writeText(t); say("Reminder copied. Paste it anywhere."); } catch { setRemind(t); } } catch (e) { say((e as Error).message); } };
+  const copy = async (id: number) => { try { const x = await api<FullDoc>(`${base}/documents/${id}`), t = messageFor(session.online, x, true).message; try { await navigator.clipboard.writeText(t); say("Reminder copied. Paste it anywhere."); } catch { setRemind(t); } } catch (e) { say((e as Error).message); } };
   return <>
-    <div className="head"><h1>Hello {session.user?.name.split(" ")[0]}</h1><Link className="button primary" to="/invoices/new">New invoice</Link></div>
+    <div className="head"><h1>{session.user?.name ? `Hello ${session.user.name.split(" ")[0]}` : "Home"}</h1><Link className="button primary" to="/invoices/new">New invoice</Link></div>
     {!docs.data.length ? <div className="empty"><h2>Your books are empty</h2><p>Create an invoice and this page will show who owes you and what came in.</p><Link className="button primary" to="/invoices/new">New invoice</Link></div> : <>
       <p className="owed">You are owed <strong>{m(d.outstanding)}</strong>{d.overdue > 0 ? <>, and <strong className="red">{m(d.overdue)}</strong> of it is late.</> : d.outstanding ? ". Nothing is late." : ". Everyone has paid."}</p>
       <div className="split even"><section><h2>Follow up</h2>{late.length ? <ul className="rows">{late.slice(0, 8).map((x) => <li key={x.id}><span><Link to={`/invoices/${x.id}`}>{x.clientName}</Link><small>{x.number}, {daysBetween(x.dueDate, today())} days late</small></span><b className="red">{format(x.balance, x.currency)}</b><button className="text" onClick={() => copy(x.id)}>Copy reminder</button></li>)}</ul> : <p className="hint">No late invoices.</p>}</section>

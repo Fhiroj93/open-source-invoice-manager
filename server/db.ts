@@ -2,7 +2,6 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
-const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite");
 
 /** Append new steps. Never edit a step that has been released. */
 const MIGRATIONS = [`
@@ -32,9 +31,13 @@ create table activity (id integer primary key, documentId integer not null refer
 export class Db {
   readonly raw: DatabaseSync;
   private depth = 0;
-  constructor(readonly path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.raw = new Sqlite(path);
+  /** Takes the path of the file, or a database that is already open. */
+  constructor(source: string | DatabaseSync) {
+    if (typeof source === "string") {
+      if (source !== ":memory:") mkdirSync(dirname(source), { recursive: true });
+      const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite");
+      this.raw = new Sqlite(source);
+    } else this.raw = source;
     this.raw.exec("pragma journal_mode=wal; pragma foreign_keys=on; pragma busy_timeout=5000; pragma synchronous=full;");
     const { user_version: at } = this.raw.prepare("pragma user_version").get() as { user_version: number };
     for (let i = at; i < MIGRATIONS.length; i++) this.tx(() => { this.raw.exec(MIGRATIONS[i]); this.raw.exec(`pragma user_version=${i + 1}`); });
