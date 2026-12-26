@@ -2,6 +2,8 @@
 
 **Invoices, quotations, payments and reports for freelancers and small businesses. Runs on your own computer or server, with your data in one file.**
 
+**[Use it online](https://open-source-invoice-manager.vercel.app)**. No account needed: everything is saved in your browser only, so keep a backup. For shared links, automatic emails and more than one device, run your own copy as described below.
+
 No subscription, no client limit, no watermark. Built with Indian GST and UPI in mind, and works anywhere with VAT, sales tax or no tax at all.
 
 ![Home](docs/home.png)
@@ -38,6 +40,10 @@ Want to look around first? Run `npm run demo` before `npm start`, then sign in w
 **Docker:** `docker compose up -d`
 
 **Development:** `npm run dev` starts the server and the interface with live reload at http://localhost:5173.
+
+### The online version
+
+`npm run build:online` makes a version for hosts without a disk, such as Vercel. The same server code then runs in a service worker in the visitor's browser, with SQLite compiled to WebAssembly. `vercel.json` has the settings, so importing the repository is enough.
 
 ### Put it online
 
